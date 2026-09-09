@@ -110,12 +110,33 @@ sub _parse_args {
 sub _find_real_git {
    my (@self) = stat($0);
 
+   # Candidates a previous incarnation of this wrapper already exec'd. We get
+   # re-entered when a candidate is not really git but a resolver that hands
+   # control back to us: /usr/bin/git is Apple's xcode-select stub, and when
+   # DEVELOPER_DIR points at an SDK with no usr/bin/git (the nix apple-sdk
+   # ships only xcrun) the stub falls back to a PATH search and finds this
+   # script --- an endless exec ping-pong that dies thousands of rounds later
+   # with "unable to execute tool 'git'". Skipping what we already tried walks
+   # us past the stub to a real git further down PATH.
+   my %tried = map { $_ => 1 } grep length, split /:/, ($ENV{_GIT_WRAPPER_TRIED} // '');
+
+   # The stub only resolves to a real git when the active developer dir
+   # actually contains one, so distrust it when that is not the case. Without
+   # this we still bounce off it exactly once per call: two wasted execs, and
+   # the next incarnation re-parses our rewritten @args (turning a downgraded
+   # `clean -xdfff` back into a refused `-xdff`).
+   my $devdir = $ENV{DEVELOPER_DIR};
+   my $blind_stub = defined $devdir && length $devdir && !-x "$devdir/usr/bin/git";
+
    for my $dir (split /:/, ($ENV{PATH} // '')) {
       next unless length $dir;   # empty PATH entry means cwd; don't run git from there
       my $cand = "$dir/git";
+      next if $tried{$cand};
+      next if $blind_stub && $cand eq '/usr/bin/git';
       my @st = stat($cand) or next;
       next unless -f _ && -x _;
       next if @self && $st[0] == $self[0] && $st[1] == $self[1];
+      $ENV{_GIT_WRAPPER_TRIED} = join ':', (keys %tried), $cand;
       return $cand;
    }
    return;
