@@ -43,6 +43,10 @@ fmt_post="%{$fg_bold[$vcs_color]%}»%{$reset_color%}"
 # check-for-changes can be really slow.
 # you should disable it, if you work with large repositories
 zstyle ':vcs_info:*:prompt:*' check-for-changes true
+# ...and the ziprecruiter monorepo is one: when fsmonitor is backed up, the two
+# diffs behind ¹/² take seconds per prompt. The last context field is the
+# repository's root directory name.
+zstyle ':vcs_info:*:prompt:ziprecruiter' check-for-changes false
 zstyle ':vcs_info:*:prompt:*' unstagedstr '¹'  # display ¹ if there are unstaged changes
 zstyle ':vcs_info:*:prompt:*' stagedstr '²'    # display ² if there are staged changes
 zstyle ':vcs_info:*:prompt:*' actionformats "${fmt_pre}${fmt_branch}${fmt_action}${fmt_post} "
