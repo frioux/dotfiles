@@ -1,0 +1,50 @@
+#!/bin/sh
+
+# git cow <dest>: copy-on-write duplicate of the current repo, dirty files,
+# build output and all.  The result is an ordinary independent repo, so unlike
+# a worktree it can have the same branch checked out.
+#
+# .git is cloned rather than shared: APFS already shares the blocks, and .git is
+# a rounding error next to the file count of a working copy.
+
+set -e
+
+die() { echo "git cow: $*" >&2; exit 1; }
+
+# Absolute paths below because nix/devbox put GNU versions first on PATH, and
+# GNU `cp -c` means something else entirely.
+[ "$(uname)" = Darwin ] || die "only works on macOS (APFS)"
+[ $# -eq 1 ] && [ -n "$1" ] || die "usage: git cow <dest>"
+
+src=$(git rev-parse --show-toplevel) || exit
+[ -d "$src/.git" ] || die "$src is a linked worktree or submodule; run this from the main repo"
+[ ! -e "$src/.git/index.lock" ] || die "$src/.git/index.lock exists; is git running?"
+
+if [ -e "$1" ] || [ -L "$1" ]; then die "$1 already exists"; fi
+parent=$(cd -- "$(dirname -- "$1")" && pwd -P) || exit
+dest=$parent/$(basename -- "$1")
+case "$dest/" in "$src"/*) die "$dest is inside $src" ;; esac
+
+# cp -c silently falls back to a real copy across filesystems
+[ "$(/usr/bin/stat -f %d "$src")" = "$(/usr/bin/stat -f %d "$parent")" ] ||
+   die "$dest is on a different filesystem than $src"
+
+mkdir -- "$dest"
+
+# One clonefile(2) on the whole directory is ~10x faster, but it blocks every
+# other write to the filesystem until it finishes, hence Apple's warning not to
+# do it.  Cloning per file is fine; past 4 jobs APFS is the bottleneck.
+status=0
+cd -- "$src"
+/usr/bin/find . -mindepth 1 -maxdepth 1 -print0 |
+   /usr/bin/xargs -0 -P 4 -I{} /bin/cp -ac {} "$dest/" || status=$?
+
+# These belong to the original.
+rm -rf -- "$dest/.git/worktrees" "$dest/.git/fsmonitor--daemon.ipc"
+
+# The copies have new inodes and ctimes, so by default the first git status
+# would reread every tracked file.  Size and mtime survive; compare just those.
+git -C "$dest" config core.checkStat minimal
+git -C "$dest" config core.trustctime false
+
+[ "$status" -eq 0 ] || die "some files were not copied (see above); $dest is incomplete"

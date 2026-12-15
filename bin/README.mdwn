@@ -134,6 +134,12 @@ Wraps `xsel` to pick a more sensible default copy buffer.
 
 Splits most recent commit into a separate commit per file.
 
+### `git-cow`
+
+`git cow <dest>` makes a copy-on-write duplicate of the current repo (macOS
+only), including uncommitted and ignored files.  The duplicate is a normal,
+independent repo, so it can have the same branch checked out.
+
 ### `git-fixup-assigner.pl`
 
 Commits all changes as fixups to the most recent commit for that hunk.
