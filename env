@@ -47,6 +47,11 @@ if [ -d "$HOME/local/bin" ]; then
 	PATH="$HOME/local/bin:$PATH"
 fi
 
+# Where the claude installer (and pipx, uv, ...) put binaries.
+if [ -d "$HOME/.local/bin" ]; then
+	PATH="$HOME/.local/bin:$PATH"
+fi
+
 if [ -d /opt/bin ]; then
 	PATH="/opt/bin:$PATH"
 fi
